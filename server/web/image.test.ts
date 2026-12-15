@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { imageSize } from "./image";
+
+const ascii = (text: string) => [...text].map((char) => char.charCodeAt(0));
+const be16 = (n: number) => [(n >> 8) & 0xff, n & 0xff];
+const be32 = (n: number) => [(n >>> 24) & 0xff, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+const le16 = (n: number) => [n & 0xff, (n >> 8) & 0xff];
+const le24 = (n: number) => [n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff];
+const bytes = (...parts: number[][]) => Uint8Array.from(parts.flat());
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+function png(width: number, height: number): Uint8Array {
+  return bytes(PNG_SIGNATURE, be32(13), ascii("IHDR"), be32(width), be32(height), [8, 6, 0, 0, 0]);
+}
+
+function jpegSegment(marker: number, payload: number[]): number[] {
+  return [0xff, marker, ...be16(payload.length + 2), ...payload];
+}
+
+function jpeg(sof: number, width: number, height: number): Uint8Array {
+  return bytes(
+    [0xff, 0xd8],
+    jpegSegment(0xe0, [...ascii("JFIF"), 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]),
+    jpegSegment(0xdb, new Array<number>(65).fill(1)),
+    jpegSegment(0xc4, new Array<number>(20).fill(0)),
+    jpegSegment(sof, [8, ...be16(height), ...be16(width), 1, 1, 0x11, 0]),
+    [0xff, 0xd9],
+  );
+}
+
+function webp(chunk: string, payload: number[]): Uint8Array {
+  return bytes(ascii("RIFF"), [0, 0, 0, 0], ascii("WEBP"), ascii(chunk), [payload.length, 0, 0, 0], payload);
+}
+
+describe("imageSize", () => {
+  it("reads a PNG IHDR", () => {
+    expect(imageSize(png(1920, 1080))).toEqual({ width: 1920, height: 1080 });
+  });
+
+  it("reads baseline and progressive JPEG frame headers past other segments", () => {
+    expect(imageSize(jpeg(0xc0, 640, 480))).toEqual({ width: 640, height: 480 });
+    expect(imageSize(jpeg(0xc2, 3024, 4032))).toEqual({ width: 3024, height: 4032 });
+  });
+
+  it("skips JPEG fill bytes between segments", () => {
+    const body = jpeg(0xc0, 10, 20);
+    const filled = bytes([...body.subarray(0, 2)], [0xff, 0xff], [...body.subarray(2)]);
+    expect(imageSize(filled)).toEqual({ width: 10, height: 20 });
+  });
+
+  it("reads a GIF logical screen descriptor", () => {
+    expect(imageSize(bytes(ascii("GIF89a"), le16(300), le16(200), [0, 0, 0]))).toEqual({ width: 300, height: 200 });
+  });
+
+  it("reads lossy, lossless and extended WebP", () => {
+    const vp8 = webp("VP8 ", [0, 0, 0, 0x9d, 0x01, 0x2a, ...le16(800), ...le16(600), 0, 0]);
+    expect(imageSize(vp8)).toEqual({ width: 800, height: 600 });
+
+    const bits = (1024 - 1) | ((768 - 1) << 14);
+    const vp8l = webp("VP8L", [0x2f, bits & 0xff, (bits >> 8) & 0xff, (bits >> 16) & 0xff, (bits >>> 24) & 0xff]);
+    expect(imageSize(vp8l)).toEqual({ width: 1024, height: 768 });
+
+    const vp8x = webp("VP8X", [0x10, 0, 0, 0, ...le24(4000 - 1), ...le24(3000 - 1)]);
+    expect(imageSize(vp8x)).toEqual({ width: 4000, height: 3000 });
+  });
+
+  it("returns undefined for SVG, unknown types and cut-off or broken headers", () => {
+    expect(imageSize(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'))).toBeUndefined();
+    expect(imageSize(bytes(ascii("hello world, not an image")))).toBeUndefined();
+    expect(imageSize(new Uint8Array(0))).toBeUndefined();
+    expect(imageSize(png(10, 10).subarray(0, 20))).toBeUndefined();
+    expect(imageSize(png(0, 10))).toBeUndefined();
+    expect(imageSize(bytes([0xff, 0xd8, 0xff, 0xe0, 0x00]))).toBeUndefined();
+    expect(imageSize(bytes([0xff, 0xd8], jpegSegment(0xe0, [0, 0]), [0x00, 0x00]))).toBeUndefined();
+    expect(imageSize(bytes(ascii("GIF89a"), [1]))).toBeUndefined();
+    expect(imageSize(webp("VP8 ", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))).toBeUndefined();
+    expect(imageSize(webp("ALPH", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))).toBeUndefined();
+  });
+});

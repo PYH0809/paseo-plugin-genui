@@ -33,3 +33,80 @@ export function sniffImage(body: Uint8Array): ImageMime | null {
 export function declaresImage(contentType: string | undefined): boolean {
   return contentType !== undefined && /^image\/[a-z0-9.+-]+\s*(;|$)/i.test(contentType.trim());
 }
+
+export type ImageSize = { readonly width: number; readonly height: number };
+
+function be16(body: Uint8Array, at: number): number {
+  return (body[at]! << 8) | body[at + 1]!;
+}
+
+function le16(body: Uint8Array, at: number): number {
+  return body[at]! | (body[at + 1]! << 8);
+}
+
+function le24(body: Uint8Array, at: number): number {
+  return body[at]! | (body[at + 1]! << 8) | (body[at + 2]! << 16);
+}
+
+function sized(width: number, height: number): ImageSize | undefined {
+  return width > 0 && height > 0 ? { width, height } : undefined;
+}
+
+function jpegSize(body: Uint8Array): ImageSize | undefined {
+  let at = 2;
+  while (at + 1 < body.length) {
+    if (body[at] !== 0xff) return undefined;
+    const marker = body[at + 1]!;
+    if (marker === 0xff) {
+      at += 1;
+      continue;
+    }
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
+      at += 2;
+      continue;
+    }
+    if (marker === 0xd9 || at + 4 > body.length) return undefined;
+    const length = be16(body, at + 2);
+    if (length < 2) return undefined;
+    // SOF0–SOF15 frame headers; C4 (DHT), C8 (JPG) and CC (DAC) share the range but are not frames.
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return at + 9 <= body.length ? sized(be16(body, at + 7), be16(body, at + 5)) : undefined;
+    }
+    at += 2 + length;
+  }
+  return undefined;
+}
+
+function webpSize(body: Uint8Array): ImageSize | undefined {
+  if (startsWith(body, ascii("VP8 "), 12)) {
+    if (body.length < 30 || !startsWith(body, [0x9d, 0x01, 0x2a], 23)) return undefined;
+    return sized(le16(body, 26) & 0x3fff, le16(body, 28) & 0x3fff);
+  }
+  if (startsWith(body, ascii("VP8L"), 12)) {
+    if (body.length < 25 || body[20] !== 0x2f) return undefined;
+    const bits = (body[21]! | (body[22]! << 8) | (body[23]! << 16) | (body[24]! << 24)) >>> 0;
+    return sized((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1);
+  }
+  if (startsWith(body, ascii("VP8X"), 12)) {
+    if (body.length < 30) return undefined;
+    return sized(le24(body, 24) + 1, le24(body, 27) + 1);
+  }
+  return undefined;
+}
+
+/** Pixel size read from a PNG, JPEG, GIF or WebP header; undefined for other types or a header too short to read. */
+export function imageSize(body: Uint8Array): ImageSize | undefined {
+  switch (sniffImage(body)) {
+    case "image/png":
+      if (body.length < 24 || !startsWith(body, ascii("IHDR"), 12)) return undefined;
+      return sized(((be16(body, 16) << 16) | be16(body, 18)) >>> 0, ((be16(body, 20) << 16) | be16(body, 22)) >>> 0);
+    case "image/jpeg":
+      return jpegSize(body);
+    case "image/gif":
+      return body.length < 10 ? undefined : sized(le16(body, 6), le16(body, 8));
+    case "image/webp":
+      return webpSize(body);
+    default:
+      return undefined;
+  }
+}
