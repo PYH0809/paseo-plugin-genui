@@ -52,8 +52,25 @@ function sized(width: number, height: number): ImageSize | undefined {
   return width > 0 && height > 0 ? { width, height } : undefined;
 }
 
+function exifOrientation(body: Uint8Array, start: number, end: number): number | undefined {
+  if (end - start < 14 || !startsWith(body, ascii("Exif\0\0"), start)) return undefined;
+  const tiff = start + 6;
+  const little = body[tiff] === 0x49 && body[tiff + 1] === 0x49;
+  if (!little && !(body[tiff] === 0x4d && body[tiff + 1] === 0x4d)) return undefined;
+  const u16 = (at: number) => (little ? le16(body, at) : be16(body, at));
+  const u32 = (at: number) => (little ? (u16(at) | (u16(at + 2) << 16)) >>> 0 : ((u16(at) << 16) | u16(at + 2)) >>> 0);
+  const ifd = tiff + u32(tiff + 4);
+  if (ifd + 2 > end) return undefined;
+  const count = u16(ifd);
+  for (let entry = ifd + 2; entry + 12 <= end && entry < ifd + 2 + count * 12; entry += 12) {
+    if (u16(entry) === 0x0112) return u16(entry + 8);
+  }
+  return undefined;
+}
+
 function jpegSize(body: Uint8Array): ImageSize | undefined {
   let at = 2;
+  let orientation: number | undefined;
   while (at + 1 < body.length) {
     if (body[at] !== 0xff) return undefined;
     const marker = body[at + 1]!;
@@ -70,7 +87,14 @@ function jpegSize(body: Uint8Array): ImageSize | undefined {
     if (length < 2) return undefined;
     // SOF0–SOF15 frame headers; C4 (DHT), C8 (JPG) and CC (DAC) share the range but are not frames.
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      return at + 9 <= body.length ? sized(be16(body, at + 7), be16(body, at + 5)) : undefined;
+      if (at + 9 > body.length) return undefined;
+      const width = be16(body, at + 7);
+      const height = be16(body, at + 5);
+      // EXIF orientations 5–8 rotate by 90°, so the displayed width and height are swapped.
+      return orientation !== undefined && orientation >= 5 && orientation <= 8 ? sized(height, width) : sized(width, height);
+    }
+    if (marker === 0xe1 && orientation === undefined) {
+      orientation = exifOrientation(body, at + 4, Math.min(body.length, at + 2 + length));
     }
     at += 2 + length;
   }

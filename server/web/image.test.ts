@@ -29,11 +29,39 @@ function jpeg(sof: number, width: number, height: number): Uint8Array {
   );
 }
 
+function exif(orientation: number, little: boolean): number[] {
+  const u16 = little ? le16 : be16;
+  const u32 = (n: number) => (little ? [n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, (n >>> 24) & 0xff] : be32(n));
+  return jpegSegment(0xe1, [
+    ...ascii("Exif"), 0, 0,
+    ...(little ? ascii("II") : ascii("MM")), ...u16(42), ...u32(8),
+    ...u16(1), ...u16(0x0112), ...u16(3), ...u32(1), ...u16(orientation), 0, 0,
+    ...u32(0),
+  ]);
+}
+
+function jpegWithExif(orientation: number, little: boolean, width: number, height: number): Uint8Array {
+  return bytes(
+    [0xff, 0xd8],
+    exif(orientation, little),
+    jpegSegment(0xc0, [8, ...be16(height), ...be16(width), 1, 1, 0x11, 0]),
+    [0xff, 0xd9],
+  );
+}
+
 function webp(chunk: string, payload: number[]): Uint8Array {
   return bytes(ascii("RIFF"), [0, 0, 0, 0], ascii("WEBP"), ascii(chunk), [payload.length, 0, 0, 0], payload);
 }
 
 describe("imageSize", () => {
+  it("swaps the size for a JPEG rotated by EXIF orientation 5–8", () => {
+    expect(imageSize(jpegWithExif(6, false, 4032, 3024))).toEqual({ width: 3024, height: 4032 });
+    expect(imageSize(jpegWithExif(8, true, 4032, 3024))).toEqual({ width: 3024, height: 4032 });
+    expect(imageSize(jpegWithExif(1, true, 4032, 3024))).toEqual({ width: 4032, height: 3024 });
+    expect(imageSize(jpegWithExif(3, false, 4032, 3024))).toEqual({ width: 4032, height: 3024 });
+  });
+
+
   it("reads a PNG IHDR", () => {
     expect(imageSize(png(1920, 1080))).toEqual({ width: 1920, height: 1080 });
   });
