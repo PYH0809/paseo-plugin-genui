@@ -229,19 +229,20 @@ export function ImageLightbox({
                   contentContainerStyle={{ minHeight: stageHeight, justifyContent: "center", alignItems: "center" }}
                   scrollEnabled={actual}
                 >
-                  <Pressable
-                    accessibilityRole="imagebutton"
-                    accessibilityLabel={zoomable ? (actual ? "Fit to window" : "Show actual size") : title}
-                    onPress={() => {
-                      if (zoomable) setActual((value) => !value);
-                    }}
-                  >
-                    {shown !== null ? (
+                  {shown !== null ? (
+                    <Pressable
+                      accessibilityRole="imagebutton"
+                      accessibilityLabel={zoomable ? (actual ? "Fit to window" : "Show actual size") : title}
+                      onPress={() => {
+                        if (zoomable) setActual((value) => !value);
+                      }}
+                    >
                       <Image source={{ uri }} resizeMode="contain" style={shown} />
-                    ) : (
-                      fitted ?? <Text style={styles.percent}>Loading…</Text>
-                    )}
-                  </Pressable>
+                    </Pressable>
+                  ) : (
+                    // Without a size there is nothing to zoom: as on web, taps go through to Close.
+                    <View pointerEvents="none">{fitted ?? <Text style={styles.percent}>Loading…</Text>}</View>
+                  )}
                 </ScrollView>
               </Pressable>
             </ScrollView>

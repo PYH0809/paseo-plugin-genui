@@ -15,9 +15,9 @@ function ascii(text: string): number[] {
 }
 
 // The prolog before <svg>: processing instructions (<?xml …?>, <?xml-stylesheet …?>), comments and a
-// DOCTYPE. A comment body is any run that is not "-->", matched one way only: a lazy [\s\S]*? could
+// DOCTYPE. An instruction runs to "?>" and a comment to "-->", each body matched one way only: a lazy [\s\S]*? could
 // stretch a comment over the next ones, and a body with many comments and no <svg> backtracked for seconds.
-const SVG_PROLOG = String.raw`(?:(?:<\?[^>]*>|<!--(?:[^-]|-(?!->))*-->)\s*)*`;
+const SVG_PROLOG = String.raw`(?:(?:<\?(?:[^?]|\?(?!>))*\?>|<!--(?:[^-]|-(?!->))*-->)\s*)*`;
 // The second run of prolog tokens sits inside the DOCTYPE group, so without a DOCTYPE the tokens are
 // scanned once rather than split every way between two runs.
 const SVG_START = new RegExp("^" + SVG_PROLOG + String.raw`(?:<!DOCTYPE[^>]*>\s*` + SVG_PROLOG + String.raw`)?<svg[\s>/]`, "i");

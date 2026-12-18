@@ -146,6 +146,8 @@ describe("sniffImage", () => {
   it("finds SVG after comments and gives up on many comments without one quickly", () => {
     expect(sniffImage(new TextEncoder().encode("<!-- a -- b --><!----><svg/>"))).toBe("image/svg+xml");
     expect(sniffImage(new TextEncoder().encode('<?xml version="1.0"?><!-- a --><?xml-stylesheet href="s.css"?><!-- b --><svg/>'))).toBe("image/svg+xml");
+    expect(sniffImage(new TextEncoder().encode('<?pi a > b?><svg/>'))).toBe("image/svg+xml");
+    expect(sniffImage(new TextEncoder().encode("<?metadata><svg/>"))).toBeNull();
     const start = performance.now();
     expect(sniffImage(new TextEncoder().encode("<!---->".repeat(500) + "x"))).toBeNull();
     expect(performance.now() - start).toBeLessThan(200);
