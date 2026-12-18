@@ -14,9 +14,10 @@ function ascii(text: string): number[] {
   return [...text].map((char) => char.charCodeAt(0));
 }
 
-// A comment body is any run that is not "-->", matched one way only: a lazy [\s\S]*? could stretch a
-// comment over the next ones, and a body with many comments and no <svg> backtracked for seconds.
-const SVG_START = /^(?:<\?xml[^>]*>\s*)?(?:<!--(?:[^-]|-(?!->))*-->\s*)*(?:<!DOCTYPE[^>]*>\s*)?(?:<!--(?:[^-]|-(?!->))*-->\s*)*<svg[\s>/]/i;
+// The prolog before <svg>: processing instructions (<?xml …?>, <?xml-stylesheet …?>), comments and a
+// DOCTYPE. A comment body is any run that is not "-->", matched one way only: a lazy [\s\S]*? could
+// stretch a comment over the next ones, and a body with many comments and no <svg> backtracked for seconds.
+const SVG_START = /^(?:(?:<\?[^>]*>|<!--(?:[^-]|-(?!->))*-->)\s*)*(?:<!DOCTYPE[^>]*>\s*)?(?:(?:<\?[^>]*>|<!--(?:[^-]|-(?!->))*-->)\s*)*<svg[\s>/]/i;
 
 /** The image type `body` holds, from its leading bytes; null when it is not one of IMAGE_MIME_TYPES. */
 export function sniffImage(body: Uint8Array): ImageMime | null {
@@ -60,6 +61,7 @@ function exifOrientation(body: Uint8Array, start: number, end: number): number |
   const little = body[tiff] === 0x49 && body[tiff + 1] === 0x49;
   if (!little && !(body[tiff] === 0x4d && body[tiff + 1] === 0x4d)) return undefined;
   const u16 = (at: number) => (little ? le16(body, at) : be16(body, at));
+  if (u16(tiff + 2) !== 42) return undefined;
   const u32 = (at: number) => (little ? (u16(at) | (u16(at + 2) << 16)) >>> 0 : ((u16(at) << 16) | u16(at + 2)) >>> 0);
   const ifd = tiff + u32(tiff + 4);
   if (ifd + 2 > end) return undefined;

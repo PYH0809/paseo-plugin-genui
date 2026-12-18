@@ -104,6 +104,13 @@ describe("imageSize", () => {
     expect(imageSize(bad(4, 1, 6))).toEqual({ width: 4032, height: 3024 });
     expect(imageSize(bad(3, 2, 6))).toEqual({ width: 4032, height: 3024 });
     expect(imageSize(bad(3, 1, 9))).toEqual({ width: 4032, height: 3024 });
+    const badMagic = bytes(
+      [0xff, 0xd8],
+      jpegSegment(0xe1, [...ascii("Exif"), 0, 0, ...ascii("MM"), ...be16(43), ...be32(8), ...be16(1), ...be16(0x0112), ...be16(3), ...be32(1), ...be16(6), 0, 0, ...be32(0)]),
+      jpegSegment(0xc0, [8, ...be16(3024), ...be16(4032), 1, 1, 0x11, 0]),
+      [0xff, 0xd9],
+    );
+    expect(imageSize(badMagic)).toEqual({ width: 4032, height: 3024 });
   });
 
   it("leaves extended WebP with an EXIF chunk to the client", () => {
@@ -132,6 +139,7 @@ describe("imageSize", () => {
 describe("sniffImage", () => {
   it("finds SVG after comments and gives up on many comments without one quickly", () => {
     expect(sniffImage(new TextEncoder().encode("<!-- a -- b --><!----><svg/>"))).toBe("image/svg+xml");
+    expect(sniffImage(new TextEncoder().encode('<?xml version="1.0"?><!-- a --><?xml-stylesheet href="s.css"?><!-- b --><svg/>'))).toBe("image/svg+xml");
     const start = performance.now();
     expect(sniffImage(new TextEncoder().encode("<!---->".repeat(500) + "x"))).toBeNull();
     expect(performance.now() - start).toBeLessThan(200);
