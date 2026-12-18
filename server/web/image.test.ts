@@ -119,7 +119,13 @@ describe("imageSize", () => {
 
   it("rejects frame and IHDR headers too short to hold a size", () => {
     expect(imageSize(bytes([0xff, 0xd8], [0xff, 0xc0, 0, 5, 8, ...be16(10), ...be16(20)], [0xff, 0xd9]))).toBeUndefined();
-    expect(imageSize(bytes(PNG_SIGNATURE, be32(4), ascii("IHDR"), be32(10), be32(10)))).toBeUndefined();
+    expect(imageSize(bytes(PNG_SIGNATURE, be32(8), ascii("IHDR"), be32(10), be32(10), [8, 6, 0, 0, 0]))).toBeUndefined();
+    expect(imageSize(png(10, 10).subarray(0, 26))).toBeUndefined();
+    expect(imageSize(bytes([0xff, 0xd8], [0xff, 0xc0, 0, 17, 8, ...be16(10), ...be16(20)]))).toBeUndefined();
+    expect(imageSize(webp("VP8X", [0, 0, 0, 0, ...le24(9), ...le24(9)]).subarray(0, 29))).toBeUndefined();
+    const shortChunk = webp("VP8X", [0, 0, 0, 0, ...le24(9), ...le24(9)]);
+    shortChunk[16] = 4;
+    expect(imageSize(shortChunk)).toBeUndefined();
   });
 
   it("returns undefined for SVG, unknown types and cut-off or broken headers", () => {

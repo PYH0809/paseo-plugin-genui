@@ -89,8 +89,12 @@ export function ImageLightbox({
         resizeMode="contain"
         style={{ width: stageWidth, height: stageHeight }}
         onLoad={(e) => {
-          const size = e.nativeEvent?.source;
-          if (size && size.width > 0 && size.height > 0) setMeasured({ uri, width: size.width, height: size.height });
+          // Native reports the decoded size as nativeEvent.source; react-native-web passes the
+          // browser's load event, whose target is the decoded <img>.
+          const event = e.nativeEvent as { source?: { width: number; height: number }; target?: { naturalWidth?: number; naturalHeight?: number } } | undefined;
+          const w = event?.source?.width ?? event?.target?.naturalWidth ?? 0;
+          const h = event?.source?.height ?? event?.target?.naturalHeight ?? 0;
+          if (w > 0 && h > 0) setMeasured({ uri, width: w, height: h });
         }}
       />
     ) : null;
@@ -203,7 +207,8 @@ export function ImageLightbox({
                   <Image source={{ uri }} resizeMode="contain" style={shown} />
                 </Pressable>
               ) : (
-                fitted ?? <Text style={[styles.percent, styles.loading]}>Loading…</Text>
+                // The fitted image fills the stage; let clicks through to the Close target under it.
+                (fitted && <View pointerEvents="none">{fitted}</View>) ?? <Text style={[styles.percent, styles.loading]}>Loading…</Text>
               )}
             </View>
           ) : (
