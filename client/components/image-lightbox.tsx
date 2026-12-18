@@ -44,11 +44,12 @@ export function ImageLightbox({
   const web = Platform.OS === "web";
   const viewport = useWindowDimensions();
   const known = width !== undefined && height !== undefined && width > 0 && height > 0;
-  const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null);
+  // Kept with its URI: a viewer that is handed another image must not reuse this one's size.
+  const [measured, setMeasured] = useState<{ uri: string; width: number; height: number } | null>(null);
   const [unmeasurable, setUnmeasurable] = useState<string | null>(null);
   const natural = useMemo(
-    () => (known ? { width: width!, height: height! } : measured),
-    [known, width, height, measured],
+    () => (known ? { width: width!, height: height! } : measured?.uri === uri ? measured : null),
+    [known, width, height, measured, uri],
   );
   const [actual, setActual] = useState(false);
   const [stage, setStage] = useState<{ width: number; height: number } | null>(null);
@@ -62,7 +63,7 @@ export function ImageLightbox({
     Image.getSize(
       uri,
       (width, height) => {
-        if (live) setMeasured({ width, height });
+        if (live) setMeasured({ uri, width, height });
       },
       () => {
         if (live) setUnmeasurable(uri);
@@ -89,7 +90,7 @@ export function ImageLightbox({
         style={{ width: stageWidth, height: stageHeight }}
         onLoad={(e) => {
           const size = e.nativeEvent?.source;
-          if (size && size.width > 0 && size.height > 0) setMeasured({ width: size.width, height: size.height });
+          if (size && size.width > 0 && size.height > 0) setMeasured({ uri, width: size.width, height: size.height });
         }}
       />
     ) : null;
