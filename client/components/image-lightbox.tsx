@@ -87,6 +87,10 @@ export function ImageLightbox({
         accessibilityLabel={title}
         resizeMode="contain"
         style={{ width: stageWidth, height: stageHeight }}
+        onLoad={(e) => {
+          const size = e.nativeEvent?.source;
+          if (size && size.width > 0 && size.height > 0) setMeasured({ width: size.width, height: size.height });
+        }}
       />
     ) : null;
 
