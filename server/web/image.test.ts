@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { imageSize } from "./image";
+import { imageSize, sniffImage } from "./image";
 
 const ascii = (text: string) => [...text].map((char) => char.charCodeAt(0));
 const be16 = (n: number) => [(n >> 8) & 0xff, n & 0xff];
@@ -93,6 +93,28 @@ describe("imageSize", () => {
     expect(imageSize(vp8x)).toEqual({ width: 4000, height: 3000 });
   });
 
+  it("ignores an EXIF orientation that is not one inline SHORT in 1–8", () => {
+    const bad = (type: number, count: number, value: number) =>
+      bytes(
+        [0xff, 0xd8],
+        jpegSegment(0xe1, [...ascii("Exif"), 0, 0, ...ascii("MM"), ...be16(42), ...be32(8), ...be16(1), ...be16(0x0112), ...be16(type), ...be32(count), ...be16(value), 0, 0, ...be32(0)]),
+        jpegSegment(0xc0, [8, ...be16(3024), ...be16(4032), 1, 1, 0x11, 0]),
+        [0xff, 0xd9],
+      );
+    expect(imageSize(bad(4, 1, 6))).toEqual({ width: 4032, height: 3024 });
+    expect(imageSize(bad(3, 2, 6))).toEqual({ width: 4032, height: 3024 });
+    expect(imageSize(bad(3, 1, 9))).toEqual({ width: 4032, height: 3024 });
+  });
+
+  it("leaves extended WebP with an EXIF chunk to the client", () => {
+    expect(imageSize(webp("VP8X", [0x08, 0, 0, 0, ...le24(4000 - 1), ...le24(3000 - 1)]))).toBeUndefined();
+  });
+
+  it("rejects frame and IHDR headers too short to hold a size", () => {
+    expect(imageSize(bytes([0xff, 0xd8], [0xff, 0xc0, 0, 5, 8, ...be16(10), ...be16(20)], [0xff, 0xd9]))).toBeUndefined();
+    expect(imageSize(bytes(PNG_SIGNATURE, be32(4), ascii("IHDR"), be32(10), be32(10)))).toBeUndefined();
+  });
+
   it("returns undefined for SVG, unknown types and cut-off or broken headers", () => {
     expect(imageSize(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'))).toBeUndefined();
     expect(imageSize(bytes(ascii("hello world, not an image")))).toBeUndefined();
@@ -104,5 +126,14 @@ describe("imageSize", () => {
     expect(imageSize(bytes(ascii("GIF89a"), [1]))).toBeUndefined();
     expect(imageSize(webp("VP8 ", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))).toBeUndefined();
     expect(imageSize(webp("ALPH", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))).toBeUndefined();
+  });
+});
+
+describe("sniffImage", () => {
+  it("finds SVG after comments and gives up on many comments without one quickly", () => {
+    expect(sniffImage(new TextEncoder().encode("<!-- a -- b --><!----><svg/>"))).toBe("image/svg+xml");
+    const start = performance.now();
+    expect(sniffImage(new TextEncoder().encode("<!---->".repeat(500) + "x"))).toBeNull();
+    expect(performance.now() - start).toBeLessThan(200);
   });
 });

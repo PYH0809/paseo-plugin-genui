@@ -14,7 +14,9 @@ function ascii(text: string): number[] {
   return [...text].map((char) => char.charCodeAt(0));
 }
 
-const SVG_START = /^(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*(?:<!DOCTYPE[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>/]/i;
+// A comment body is any run that is not "-->", matched one way only: a lazy [\s\S]*? could stretch a
+// comment over the next ones, and a body with many comments and no <svg> backtracked for seconds.
+const SVG_START = /^(?:<\?xml[^>]*>\s*)?(?:<!--(?:[^-]|-(?!->))*-->\s*)*(?:<!DOCTYPE[^>]*>\s*)?(?:<!--(?:[^-]|-(?!->))*-->\s*)*<svg[\s>/]/i;
 
 /** The image type `body` holds, from its leading bytes; null when it is not one of IMAGE_MIME_TYPES. */
 export function sniffImage(body: Uint8Array): ImageMime | null {
@@ -63,7 +65,10 @@ function exifOrientation(body: Uint8Array, start: number, end: number): number |
   if (ifd + 2 > end) return undefined;
   const count = u16(ifd);
   for (let entry = ifd + 2; entry + 12 <= end && entry < ifd + 2 + count * 12; entry += 12) {
-    if (u16(entry) === 0x0112) return u16(entry + 8);
+    if (u16(entry) !== 0x0112) continue;
+    // Orientation is one SHORT stored inline; anything else is not a value to trust.
+    const value = u16(entry + 8);
+    return u16(entry + 2) === 3 && u32(entry + 4) === 1 && value >= 1 && value <= 8 ? value : undefined;
   }
   return undefined;
 }
@@ -87,7 +92,7 @@ function jpegSize(body: Uint8Array): ImageSize | undefined {
     if (length < 2) return undefined;
     // SOF0–SOF15 frame headers; C4 (DHT), C8 (JPG) and CC (DAC) share the range but are not frames.
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      if (at + 9 > body.length) return undefined;
+      if (length < 7 || at + 9 > body.length) return undefined;
       const width = be16(body, at + 7);
       const height = be16(body, at + 5);
       // EXIF orientations 5–8 rotate by 90°, so the displayed width and height are swapped.
@@ -112,7 +117,8 @@ function webpSize(body: Uint8Array): ImageSize | undefined {
     return sized((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1);
   }
   if (startsWith(body, ascii("VP8X"), 12)) {
-    if (body.length < 30) return undefined;
+    // An EXIF chunk may rotate the canvas, which VP8X does not reflect: leave the size to the client.
+    if (body.length < 30 || (body[20]! & 0x08) !== 0) return undefined;
     return sized(le24(body, 24) + 1, le24(body, 27) + 1);
   }
   return undefined;
@@ -122,7 +128,7 @@ function webpSize(body: Uint8Array): ImageSize | undefined {
 export function imageSize(body: Uint8Array): ImageSize | undefined {
   switch (sniffImage(body)) {
     case "image/png":
-      if (body.length < 24 || !startsWith(body, ascii("IHDR"), 12)) return undefined;
+      if (body.length < 24 || !startsWith(body, ascii("IHDR"), 12) || be16(body, 8) !== 0 || be16(body, 10) < 8) return undefined;
       return sized(((be16(body, 16) << 16) | be16(body, 18)) >>> 0, ((be16(body, 20) << 16) | be16(body, 22)) >>> 0);
     case "image/jpeg":
       return jpegSize(body);
