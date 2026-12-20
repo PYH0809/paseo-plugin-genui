@@ -309,6 +309,11 @@ function radiusFor(shape: NodeShape, node: LaidOutNode): number {
   return 6;
 }
 
+/*
+ * Text on the canvas opts out of the system font size: boxes and gaps are laid
+ * out in fixed pixels from a 12px estimate, so scaled-up text wraps past its
+ * box and gets cut off. The canvas has its own zoom for reading it larger.
+ */
 function NodeView({
   node,
   theme,
@@ -346,6 +351,7 @@ function NodeView({
       }}
     >
       <Text
+        allowFontScaling={false}
         numberOfLines={nodeLineLimit(node.label)}
         style={{
           color: theme.colors.foreground,
@@ -412,6 +418,7 @@ function EdgeView({ edge, theme, part }: { edge: LaidOutEdge; theme: PluginTheme
           }}
         >
           <Text
+            allowFontScaling={false}
             numberOfLines={1}
             style={{
               color: theme.colors.foregroundMuted,
@@ -449,7 +456,10 @@ function SequenceView({ layout, theme }: { layout: SequenceLayout; theme: Plugin
               padding: 6,
             }}
           >
-            <Text style={{ color: foreground, fontSize: 12, fontWeight: "600", textAlign: "center" }}>
+            <Text
+              allowFontScaling={false}
+              style={{ color: foreground, fontSize: 12, fontWeight: "600", textAlign: "center" }}
+            >
               {col.label}
             </Text>
           </View>
@@ -476,11 +486,19 @@ function SequenceView({ layout, theme }: { layout: SequenceLayout; theme: Plugin
           >
             {row.kind === "note" ? (
               <View style={{ padding: 4, borderRadius: 4, backgroundColor: surface2 }}>
-                <Text style={{ color: foregroundMuted, fontSize: 11, textAlign: "center" }}>{row.text}</Text>
+                <Text
+                  allowFontScaling={false}
+                  style={{ color: foregroundMuted, fontSize: 11, textAlign: "center" }}
+                >
+                  {row.text}
+                </Text>
               </View>
             ) : (
               <>
-                <Text style={{ color: foreground, fontSize: 11, textAlign: "center", marginBottom: 4 }}>
+                <Text
+                  allowFontScaling={false}
+                  style={{ color: foreground, fontSize: 11, textAlign: "center", marginBottom: 4 }}
+                >
                   {row.text}
                 </Text>
                 <View style={{ marginLeft: row.lineLeft, width: row.lineWidth }}>
