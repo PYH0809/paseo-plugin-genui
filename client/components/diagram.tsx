@@ -5,9 +5,11 @@ import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from
 import { parseFlowchart, type Flowchart, type NodeShape } from "../../shared/diagram/flowchart";
 import {
   EDGE_LABEL_FONT,
+  EDGE_LABEL_PADDING,
   SEQUENCE_MARKER_SIZE,
   layoutFlowchart,
   layoutSequence,
+  nodeLineLimit,
   type FlowLayout,
   type SequenceLayout,
   type LaidOutEdge,
@@ -344,7 +346,7 @@ function NodeView({
       }}
     >
       <Text
-        numberOfLines={2}
+        numberOfLines={nodeLineLimit(node.label)}
         style={{
           color: theme.colors.foreground,
           fontSize: 12,
@@ -415,7 +417,7 @@ function EdgeView({ edge, theme, part }: { edge: LaidOutEdge; theme: PluginTheme
               color: theme.colors.foregroundMuted,
               backgroundColor: theme.colors.surface1,
               fontSize: EDGE_LABEL_FONT,
-              paddingHorizontal: 4,
+              paddingHorizontal: EDGE_LABEL_PADDING,
             }}
           >
             {edge.label}
