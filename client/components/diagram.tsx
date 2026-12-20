@@ -1,7 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, Modal, ScrollView as SheetScrollView } from "@getpaseo/plugin/client/react-native";
 import React, { useMemo, useState } from "react";
-import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { parseFlowchart, type Flowchart, type NodeShape } from "../../shared/diagram/flowchart";
 import {
   EDGE_LABEL_FONT,
@@ -56,6 +56,9 @@ export function Diagram({ props }: { props: Props }) {
   const [available, setAvailable] = useState(0);
   const [sequenceHeight, setSequenceHeight] = useState<number>();
   const [zoom, setZoom] = useState(1);
+  // Canvas text ignores the system font size (see NodeView), so the pop-out,
+  // which has no zoom of its own, scales the whole drawing by it instead.
+  const { fontScale } = useWindowDimensions();
 
   if (parsed.kind === "unsupported") {
     return (
@@ -239,15 +242,26 @@ export function Diagram({ props }: { props: Props }) {
         >
           <Modal.Content>
             <SheetScrollView horizontal>
-              <Drawing
-                parsed={parsed}
-                theme={theme}
-                details={details}
-                selectedKey={selectedDetail?.key ?? null}
-                onSelectDetail={(detail) =>
-                  setSelectedDetail((prev) => (prev?.key === detail.key ? null : detail))
-                }
-              />
+              <View style={{ width: natural.width * fontScale, height: natural.height * fontScale }}>
+                <View
+                  style={{
+                    width: natural.width,
+                    height: natural.height,
+                    transform: [{ scale: fontScale }],
+                    transformOrigin: "top left",
+                  }}
+                >
+                  <Drawing
+                    parsed={parsed}
+                    theme={theme}
+                    details={details}
+                    selectedKey={selectedDetail?.key ?? null}
+                    onSelectDetail={(detail) =>
+                      setSelectedDetail((prev) => (prev?.key === detail.key ? null : detail))
+                    }
+                  />
+                </View>
+              </View>
             </SheetScrollView>
           </Modal.Content>
         </Modal>
@@ -312,7 +326,8 @@ function radiusFor(shape: NodeShape, node: LaidOutNode): number {
 /*
  * Text on the canvas opts out of the system font size: boxes and gaps are laid
  * out in fixed pixels from a 12px estimate, so scaled-up text wraps past its
- * box and gets cut off. The canvas has its own zoom for reading it larger.
+ * box and gets cut off. The row has its own zoom for reading it larger, and the
+ * pop-out scales the whole drawing by the system font size.
  */
 function NodeView({
   node,
